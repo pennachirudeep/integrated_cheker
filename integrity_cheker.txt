@@ -1,0 +1,122 @@
+import os
+import hashlib
+import json
+import time
+import logging
+
+# Setup logging
+logging.basicConfig(filename='integrity_log.txt', level=logging.INFO,
+                    format='%(asctime)s - %(levelname)s - %(message)s')
+
+HASH_FILE = 'hashes.json'
+
+
+def calculate_file_hash(file_path):
+    """Calculate SHA-256 hash of a file."""
+    sha256 = hashlib.sha256()
+    try:
+        with open(file_path, 'rb') as f:
+            while True:
+                chunk = f.read(4096)
+                if not chunk:
+                    break
+                sha256.update(chunk)
+        return sha256.hexdigest()
+    except FileNotFoundError:
+        return None
+
+
+def load_hashes():
+    """Load saved hashes from JSON file."""
+    if os.path.exists(HASH_FILE):
+        with open(HASH_FILE, 'r') as f:
+            return json.load(f)
+    return {}
+
+
+def save_hashes(hashes):
+    """Save hashes to JSON file."""
+    with open(HASH_FILE, 'w') as f:
+        json.dump(hashes, f, indent=4)
+
+
+def scan_files(directory):
+    """Scan all files in directory and subdirectories."""
+    file_hashes = {}
+    for root, _, files in os.walk(directory):
+        for filename in files:
+            file_path = os.path.join(root, filename)
+            file_hash = calculate_file_hash(file_path)
+            if file_hash:
+                file_hashes[file_path] = file_hash
+    return file_hashes
+
+
+def check_integrity(directory):
+    """Check the integrity of files by comparing saved hashes."""
+    print(f"Checking files in '{directory}' for integrity...")
+    stored_hashes = load_hashes()
+    current_hashes = scan_files(directory)
+
+    changes_found = False
+
+    # Check for modified or new files
+    for file_path, current_hash in current_hashes.items():
+        stored_hash = stored_hashes.get(file_path)
+        if not stored_hash:
+            print(f"[NEW FILE] {file_path}")
+            logging.info(f"New file detected: {file_path}")
+            changes_found = True
+        elif stored_hash != current_hash:
+            print(f"[MODIFIED] {file_path}")
+            logging.warning(f"File modified: {file_path}")
+            changes_found = True
+
+    # Check for deleted files
+    for file_path in stored_hashes.keys():
+        if file_path not in current_hashes:
+            print(f"[DELETED] {file_path}")
+            logging.warning(f"File deleted: {file_path}")
+            changes_found = True
+
+    if not changes_found:
+        print("No changes detected. All files are intact.")
+    else:
+        print("Integrity check completed with changes detected.")
+
+    # Update stored hashes with current state
+    save_hashes(current_hashes)
+
+
+def main():
+    print("=== Integrity Checker ===")
+    directory = input("Enter the directory path to monitor: ").strip()
+
+    if not os.path.isdir(directory):
+        print("Invalid directory. Please try again.")
+        return
+
+    while True:
+        check_integrity(directory)
+        print("Waiting for next check... (Press Ctrl+C to stop)")
+        try:
+            time.sleep(60)  # Check every 60 seconds
+        except KeyboardInterrupt:
+            print("\nIntegrity checker stopped by user.")
+            break
+
+
+if __name__ == "__main__":
+    main()
+
+
+
+
+
+
+
+
+
+
+
+
